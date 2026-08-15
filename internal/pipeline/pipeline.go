@@ -101,9 +101,6 @@ func (c Config) withDefaults() Config {
 type Runner struct {
 	handler Handler
 	cfg     Config
-	// ctx bounds the batches of this runner.
-	ctx    context.Context
-	cancel context.CancelFunc
 }
 
 // New builds a runner.
@@ -111,17 +108,16 @@ func New(handler Handler, cfg Config) *Runner {
 	return &Runner{handler: handler, cfg: cfg.withDefaults()}
 }
 
-// batchContext returns the context that bounds a batch, deriving it from the
-// context of the caller the first time it is needed.
+// batchContext derives the context that bounds one batch from the context of
+// the caller.
+//
+// The derived context belongs to this batch only, so the returned cancel func
+// can be called as soon as the batch is done.
 func (r *Runner) batchContext(parent context.Context) (context.Context, context.CancelFunc) {
-	if r.ctx == nil {
-		if r.cfg.Budget <= 0 {
-			r.ctx, r.cancel = context.WithCancel(parent)
-		} else {
-			r.ctx, r.cancel = context.WithTimeout(parent, r.cfg.Budget)
-		}
+	if r.cfg.Budget <= 0 {
+		return context.WithCancel(parent)
 	}
-	return r.ctx, r.cancel
+	return context.WithTimeout(parent, r.cfg.Budget)
 }
 
 // Run executes every job of a batch and reports the outcome.
